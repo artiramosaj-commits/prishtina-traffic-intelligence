@@ -1,0 +1,1 @@
+"""Prishtina Traffic Intelligence API."""

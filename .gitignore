@@ -1,0 +1,37 @@
+# Local secrets
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Expo and JavaScript dependencies/build output
+**/node_modules/
+**/.expo/
+**/.expo-shared/
+apps/mobile/android/
+apps/mobile/ios/
+apps/mobile/dist/
+
+# Downloaded OSM data, local database and generated route/audit output
+data/osm/*.osm.pbf
+data/osm/*.download
+valhalla_data/
+postgis_data/
+*.sqlite
+*.sqlite3
+*.db
+route_results.json
+route_results.geojson
+route_details.json
+route_audit.md
+route_preview.html
+test-points.json
+previous_geometry_audit.*
+previous_geometry_review.html

@@ -1,0 +1,41 @@
+{
+  "expo": {
+    "name": "Trafiku GPS Collector",
+    "slug": "trafiku-gps-collector",
+    "version": "0.6.2",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "scheme": "trafiku-collector",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.prishtina.trafficcollector",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Trafiku collects GPS samples only while you explicitly record a trip, to estimate road speeds in Prishtina.",
+        "NSLocalNetworkUsageDescription": "Connect to your Prishtina traffic development server on the same private Wi-Fi network.",
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        }
+      }
+    },
+    "android": {
+      "package": "com.prishtina.trafficcollector",
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Trafiku collects GPS samples only during trips you start. Keep the app open during this development test."
+        }
+      ],
+      "expo-secure-store"
+    ],
+    "extra": {
+      "projectVersion": "0.6.2",
+      "trackingMode": "foreground-only"
+    }
+  }
+}

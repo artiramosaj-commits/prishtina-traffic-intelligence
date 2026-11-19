@@ -1,0 +1,114 @@
+services:
+  valhalla:
+    image: ghcr.io/valhalla/valhalla-scripted:latest
+    ports:
+      - "127.0.0.1:8002:8002"
+    environment:
+      tile_urls: "https://download.geofabrik.de/europe/kosovo-latest.osm.pbf"
+    volumes:
+      - ./valhalla_data:/custom_files
+    restart: unless-stopped
+
+  postgis:
+    image: postgis/postgis:16-3.7
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-prishtina_traffic}
+      POSTGRES_USER: ${POSTGRES_USER:-traffic_dev}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set_POSTGRES_PASSWORD_in_.env}
+    ports:
+      - "127.0.0.1:${POSTGIS_HOST_PORT:-5433}:5432"
+    volumes:
+      - postgis_data:/var/lib/postgresql/data
+      - ./database/sql:/sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    environment:
+      PGHOST: postgis
+      PGPORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-prishtina_traffic}
+      POSTGRES_USER: ${POSTGRES_USER:-traffic_dev}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set_POSTGRES_PASSWORD_in_.env}
+      API_KEY: ${API_KEY:?Set_API_KEY_in_.env}
+      MOBILE_INGEST_KEY: ${MOBILE_INGEST_KEY:?Set_MOBILE_INGEST_KEY_in_.env}
+      CONTRIBUTOR_HMAC_SECRET: ${CONTRIBUTOR_HMAC_SECRET:?Set_CONTRIBUTOR_HMAC_SECRET_in_.env}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      MAX_SAMPLE_AGE_SECONDS: ${MAX_SAMPLE_AGE_SECONDS:-600}
+      MAX_FUTURE_SECONDS: ${MAX_FUTURE_SECONDS:-60}
+      MAX_DIRECTION_HEADING_DELTA_DEG: ${MAX_DIRECTION_HEADING_DELTA_DEG:-90}
+      MIN_MATCH_CONFIDENCE: ${MIN_MATCH_CONFIDENCE:-0.20}
+    ports:
+      - "127.0.0.1:${API_HOST_PORT:-8080}:8000"
+    depends_on:
+      postgis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # Optional API instance reachable from trusted devices on the same private LAN.
+  # The mobile client receives only MOBILE_INGEST_KEY, scoped to the batch-ingest route.
+  # Do not enable this profile on public/untrusted networks.
+  api-lan:
+    profiles: ["mobile-lan"]
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    environment:
+      PGHOST: postgis
+      PGPORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-prishtina_traffic}
+      POSTGRES_USER: ${POSTGRES_USER:-traffic_dev}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set_POSTGRES_PASSWORD_in_.env}
+      API_KEY: ${API_KEY:?Set_API_KEY_in_.env}
+      MOBILE_INGEST_KEY: ${MOBILE_INGEST_KEY:?Set_MOBILE_INGEST_KEY_in_.env}
+      CONTRIBUTOR_HMAC_SECRET: ${CONTRIBUTOR_HMAC_SECRET:?Set_CONTRIBUTOR_HMAC_SECRET_in_.env}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      MAX_SAMPLE_AGE_SECONDS: ${MAX_SAMPLE_AGE_SECONDS:-600}
+      MAX_FUTURE_SECONDS: ${MAX_FUTURE_SECONDS:-60}
+      MAX_DIRECTION_HEADING_DELTA_DEG: ${MAX_DIRECTION_HEADING_DELTA_DEG:-90}
+      MIN_MATCH_CONFIDENCE: ${MIN_MATCH_CONFIDENCE:-0.20}
+    ports:
+      - "${API_LAN_HOST_PORT:-8091}:8000"
+    depends_on:
+      postgis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  osm-importer:
+    profiles: ["import"]
+    build:
+      context: ./infrastructure/osm-importer
+    environment:
+      PGHOST: postgis
+      PGPORT: 5432
+      PGDATABASE: ${POSTGRES_DB:-prishtina_traffic}
+      PGUSER: ${POSTGRES_USER:-traffic_dev}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set_POSTGRES_PASSWORD_in_.env}
+      OSM2PGSQL_CACHE_MB: ${OSM2PGSQL_CACHE_MB:-1024}
+      OSM2PGSQL_PROCESSES: ${OSM2PGSQL_PROCESSES:-2}
+    volumes:
+      - ./data/osm:/data:ro
+      - ./database/osm2pgsql:/config:ro
+    depends_on:
+      postgis:
+        condition: service_healthy
+
+volumes:
+  postgis_data:
