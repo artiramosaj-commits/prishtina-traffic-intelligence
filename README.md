@@ -1,66 +1,70 @@
-# Prishtina Traffic Intelligence POC
+# Prishtina Traffic Intelligence
 
-**Version 0.6.2** is a geospatial traffic-data prototype for Prishtina. It combines a FastAPI ingestion and map-matching service, a PostGIS road graph built from OpenStreetMap data, a foreground-only Expo GPS collector, and a Python traffic aggregation/ETA prototype.
+**Status: proof of concept**
 
-This is a proof of concept, not a live citywide traffic service. Map-matched observations need to be collected and reviewed before they can support reliable traffic reports or route estimates.
+I built this project to explore a question: could GPS samples from trips people choose to record be matched to local roads and used for simple traffic summaries?
 
-## What is included
+It is an experiment with geospatial data and a mobile collector. It is not a live traffic service for Prishtina and it does not offer full route planning.
 
-- **FastAPI:** health, directed road map matching, batched observation ingestion, diagnostics, and traffic-segment endpoints.
-- **PostGIS:** SQL scripts for importing OpenStreetMap roads and constructing a directed road graph.
-- **Expo mobile collector:** explicit trip consent, foreground Start/Stop controls, accuracy checks, batching, a memory-only retry queue, and secure storage for API settings.
-- **Traffic engine:** contributor-balanced aggregation, freshness and accuracy filtering, confidence estimates, traffic-state classification, and heuristic segment ETA calculations.
-- **Local services:** Docker Compose definitions for PostGIS, the API, optional Valhalla, and the OSM importer.
+## How the parts fit together
 
-The traffic engine is a prototype library; the API does not expose a complete route-planning endpoint. The collector does not track in the background.
+1. An OpenStreetMap road extract is imported into PostgreSQL with PostGIS and turned into a directed road graph.
+2. The Expo mobile app collects GPS samples only while someone has started a trip in the foreground.
+3. The FastAPI service receives samples, checks them, and matches them to road segments.
+4. A Python traffic module combines matched observations into segment summaries. Its traffic labels and ETA values are heuristic estimates, not validated predictions.
+5. The API exposes health, ingestion, matching, diagnostic, and segment endpoints. There is no complete route-planning endpoint.
 
-## Data and privacy
+Valhalla is included as an optional local service for routing experiments. The current API does not provide a full user-facing route planner.
 
-The mobile app sends GPS samples to the API for road matching. The ingestion path stores the matched directed road segment, speed and quality fields, plus daily and per-trip pseudonymous tokens; it does not store the raw latitude and longitude in the observation row. A real device trip has not been verified for this prepared copy.
+## What I’ve built
 
-The repository excludes the local `.env`, database volume, downloaded OSM files, route fixtures, geometry audit outputs, and Expo device state. Do not commit real GPS traces or credentials.
+- A Python API with FastAPI, Pydantic, and Psycopg.
+- SQL scripts for loading OpenStreetMap roads and building the PostGIS road graph.
+- A small Expo and React Native collector with explicit Start and Stop controls.
+- Observation validation, contributor-balanced aggregation, freshness and accuracy checks, and basic traffic-state classification.
+- Docker Compose and PowerShell scripts for the local services.
 
-See [Security and privacy](docs/SECURITY_AND_PRIVACY.md) before enabling the optional mobile LAN listener. The default API and PostGIS ports bind to loopback; the mobile profile listens on the local network and is intended only for a trusted private Wi-Fi.
+## Location data
 
-## Local setup
+The phone sends GPS coordinates to the API so they can be matched to the road graph. The stored observation row keeps the matched segment, speed and quality fields, plus pseudonymous trip and contributor tokens; it does not keep the raw latitude and longitude in that row.
 
-Requirements: Docker with Compose, PowerShell on Windows for the helper scripts, and OpenSSL or another cryptographically secure generator for local secrets.
+The collector runs in the foreground and does not track in the background. A real phone trip has not been verified. Read [Security and privacy](docs/SECURITY_AND_PRIVACY.md) before using the optional mobile listener. Keep it on a trusted private Wi-Fi; do not expose it to the public internet.
 
-1. Copy `.env.example` to `.env`.
-2. Generate separate random values for `POSTGRES_PASSWORD`, `API_KEY`, `MOBILE_INGEST_KEY`, and `CONTRIBUTOR_HMAC_SECRET`. `openssl rand -hex 32` produces a suitable value for each; the HMAC secret must contain at least 32 characters.
-3. Run `scripts/import-road-network.ps1` once to obtain the OSM extract and create the local road graph.
-4. Run `scripts/start-api.ps1` to apply the additive ingestion migration and start the API.
-5. Open [http://127.0.0.1:8080/docs](http://127.0.0.1:8080/docs) for the API documentation.
+## Run locally
 
-The first OSM import can take time and downloads source data. The Compose database volume is project-scoped by default, so this copy does not attach to a machine-specific volume from another checkout. The import and graph-build SQL scripts rebuild project tables; keep a database backup before deliberately rerunning them against a database with data.
+You’ll need Docker Compose, PowerShell on Windows for the helper scripts, and OpenSSL or another secure random generator.
 
-To prepare the optional foreground collector, start the API listener for a trusted private LAN with `scripts/start-mobile-api.ps1`, then run `npm ci` and `npm start` from `apps/mobile`. Use the PC's private address in the app and keep the phone and PC on the same trusted Wi-Fi. Do not port-forward or expose the listener to the public internet.
+1. Copy .env.example to .env.
+2. Generate separate random values for POSTGRES_PASSWORD, API_KEY, MOBILE_INGEST_KEY, and CONTRIBUTOR_HMAC_SECRET. For example, use openssl rand -hex 32 for each value.
+3. Run the road import script once.
+4. Start the API.
+
+    scripts/import-road-network.ps1
+    scripts/start-api.ps1
+
+The API docs are then available at http://127.0.0.1:8080/docs. The first road import downloads data and may take a while. The import and graph-build SQL scripts recreate project tables, so use a fresh local database or back up data before rerunning them.
+
+To run the phone collector, start the mobile API listener on a trusted private LAN. Then run npm ci and npm start from apps/mobile. Use the computer’s private address in the app.
 
 ## Checks
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r api/requirements-dev.txt
-python -m unittest discover -v
-cd apps/mobile
-npm ci
-npm run test:geo
-npm run typecheck
-```
+The existing checks cover API and SQL contracts, aggregation logic, and mobile geolocation helpers. For the Python commands below, create a virtual environment and install api/requirements-dev.txt first. During preparation of this repository, 70 Python tests and 5 mobile geometry tests passed; the TypeScript check and Docker Compose configuration also passed.
 
-These checks cover API contracts, SQL/build contracts, traffic aggregation, and mobile geolocation helpers. They do not verify a physical-device GPS trip or production PostGIS deployment. See [Development](docs/DEVELOPMENT.md) for the actual results from this portfolio preparation.
+    python -m unittest discover -v
+    cd apps/mobile
+    npm run test:geo
+    npm run typecheck
 
-## Technology
+These checks do not verify a physical-device trip or a production database deployment. See [Development](docs/DEVELOPMENT.md) for more detail.
 
-- Python, FastAPI, Pydantic, Psycopg
-- PostgreSQL, PostGIS, SQL, osm2pgsql
-- Expo SDK 58, React Native, TypeScript
-- Docker Compose and PowerShell
-- OpenStreetMap data; optional Valhalla service
+## Technologies
 
-## Versioning and documentation
+- Python and FastAPI run the API and traffic calculations.
+- PostgreSQL and PostGIS store the local road network and matched observations.
+- OpenStreetMap supplies road data.
+- Expo, React Native, and TypeScript power the foreground collector.
+- Docker Compose runs the local services; Valhalla is optional.
 
-`VERSION`, FastAPI metadata, and the mobile app badge are aligned at `0.6.2`. Project architecture and operational boundaries are documented in [Architecture](docs/ARCHITECTURE.md), [Data setup](docs/DATA_SETUP.md), and [Security and privacy](docs/SECURITY_AND_PRIVACY.md).
+The mobile collector package is at version 0.6.2, aligned with Expo SDK 58. This is project version information, not a published release history.
 
-No screenshot is included because this version's main interface is a native mobile collector that was not run on a physical device during this review.
+See [Architecture](docs/ARCHITECTURE.md) and [Data setup](docs/DATA_SETUP.md) for more detail.
